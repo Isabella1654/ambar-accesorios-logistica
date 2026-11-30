@@ -6,27 +6,33 @@ declare(strict_types=1);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ámbar Accesorios · Panel Administrativo</title>
+  <title>Ámbar Accesorios · Almacén y Tienda</title>
   <link rel="stylesheet" href="assets/css/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="admin-pill">Panel Administrativo · Logística &amp; Carrito</span>
+  <header class="letrero-almacen">
+    <div class="letrero-inner">
+      <div class="letrero-titulo">
+        <span class="letrero-badge" id="estadoSesionBadge">Cargando sesión...</span>
         <h1>Ámbar Accesorios</h1>
-        <p>Control de Almacén, Alertas (&lt; 5), Precios y Ventas · Oro laminado, Rodio, Plata y Complementos</p>
+        <p>Oro laminado, Rodio, Plata y Complementos · Control de Almacén, Alertas (&lt; 5) y Carrito</p>
       </div>
-      <div>
-        <button id="nuevoProductoBtn" class="btn-gold" type="button">+ Nuevo producto</button>
+      <div class="header-actions">
+        <button id="nuevoProductoBtn" class="btn-claro" type="button" style="display:none;">+ Nuevo producto</button>
+        <button id="loginBtn" class="btn-claro" type="button">Ingresar (Andrea)</button>
+        <button id="logoutBtn" class="btn-claro" type="button" style="display:none;">Cerrar sesión</button>
       </div>
     </div>
   </header>
 
-  <section class="kpi-grid" aria-label="Indicadores de logística">
-    <div class="kpi-card">
-      <div class="kpi-label">Referencias consultadas</div>
+  <section class="kpi-grid" aria-label="Resumen de productos en la plataforma">
+    <div class="kpi-card destacado-morado">
+      <div class="kpi-label">Productos en plataforma</div>
       <div class="kpi-value" id="kpiTotal">0</div>
+    </div>
+    <div class="kpi-card destacado-morado">
+      <div class="kpi-label">Unidades físicas en almacén</div>
+      <div class="kpi-value" id="kpiUnidades">0</div>
     </div>
     <div class="kpi-card rojo">
       <div class="kpi-label">Alerta roja (&lt; 5 unidades)</div>
@@ -43,7 +49,7 @@ declare(strict_types=1);
   </section>
 
   <main class="layout">
-    <section class="panel" aria-label="Inventario y logística">
+    <section class="panel" aria-label="Catálogo e inventario">
       <div class="filters">
         <input id="buscarInput" type="search" placeholder="Buscar accesorio, SKU o proveedor..." />
 
@@ -108,7 +114,7 @@ declare(strict_types=1);
       <div class="checkout-form">
         <input id="clienteNombre" type="text" placeholder="Nombre del cliente" />
         <input id="clienteTelefono" type="text" placeholder="Teléfono (opcional)" />
-        <button id="checkoutBtn" class="btn-gold" type="button">Confirmar pedido y descontar stock</button>
+        <button id="checkoutBtn" class="btn-morado" type="button">Confirmar pedido y descontar stock</button>
         <button id="clearCartBtn" class="btn-secondary btn-sm" type="button">Vaciar carrito</button>
       </div>
     </aside>
@@ -120,7 +126,7 @@ declare(strict_types=1);
       <div id="modalBody"></div>
       <div class="modal-footer">
         <button id="modalCancel" class="btn-secondary btn-sm" type="button">Cancelar</button>
-        <button id="modalConfirm" class="btn-gold btn-sm" type="button">Guardar</button>
+        <button id="modalConfirm" class="btn-morado btn-sm" type="button">Guardar</button>
       </div>
     </div>
   </div>

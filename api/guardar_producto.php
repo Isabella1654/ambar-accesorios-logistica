@@ -2,11 +2,20 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
 require_once __DIR__ . '/../config/db.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['ok' => false, 'error' => 'Método no permitido. Usa POST.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (empty($_SESSION['ambar_admin_auth'])) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'Debes iniciar sesión como Andrea para crear productos.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -20,6 +29,7 @@ $sku = strtoupper(trim((string) ($input['sku'] ?? '')));
 $nombre = trim((string) ($input['nombre'] ?? ''));
 $tipoProducto = strtolower(trim((string) ($input['tipo_producto'] ?? 'otro')));
 $material = strtolower(trim((string) ($input['material'] ?? 'complementos/otros')));
+$imagenUrl = trim((string) ($input['imagen_url'] ?? ''));
 $stockActual = isset($input['stock_actual']) ? max(0, (int) $input['stock_actual']) : 0;
 $stockMinimo = isset($input['stock_minimo']) ? max(1, (int) $input['stock_minimo']) : 5;
 $stockObjetivo = isset($input['stock_objetivo']) ? max(1, (int) $input['stock_objetivo']) : 12;
@@ -45,6 +55,31 @@ if (!in_array($material, $materialesValidos, true)) {
     $material = 'complementos/otros';
 }
 
+if (!empty($_FILES['imagen_archivo']) && $_FILES['imagen_archivo']['error'] === UPLOAD_ERR_OK) {
+    $tmpPath = $_FILES['imagen_archivo']['tmp_name'];
+    $origName = (string) $_FILES['imagen_archivo']['name'];
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    $permitidas = ['jpg', 'jpeg', 'png', 'webp', 'svg'];
+    if (in_array($ext, $permitidas, true)) {
+        $dirSubidas = __DIR__ . '/../assets/img/productos';
+        if (!is_dir($dirSubidas)) {
+            mkdir($dirSubidas, 0775, true);
+        }
+        $nombreArchivo = 'prod_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        $destino = $dirSubidas . '/' . $nombreArchivo;
+        if (move_uploaded_file($tmpPath, $destino)) {
+            $imagenUrl = 'assets/img/productos/' . $nombreArchivo;
+        }
+    }
+}
+
+if ($imagenUrl === '') {
+    $baseSvg = in_array($tipoProducto, ['cadenas', 'areticos', 'manillas', 'escapulario', 'bolsos', 'gafas', 'relojes'], true)
+        ? $tipoProducto
+        : 'cadenas';
+    $imagenUrl = "assets/img/productos/{$baseSvg}.svg";
+}
+
 try {
     $pdo->beginTransaction();
 
@@ -67,11 +102,11 @@ try {
 
     $ins = $pdo->prepare("
         INSERT INTO productos (
-            sku, nombre, tipo_producto, material,
+            sku, nombre, tipo_producto, material, imagen_url,
             stock_actual, stock_minimo, stock_objetivo,
             precio_costo, precio_venta, descuento_porcentaje, proveedor_id
         ) VALUES (
-            :sku, :nombre, :tipo, :material,
+            :sku, :nombre, :tipo, :material, :imagen_url,
             :stock_actual, :stock_minimo, :stock_objetivo,
             :precio_costo, :precio_venta, :descuento_porcentaje, :proveedor_id
         )
@@ -81,6 +116,7 @@ try {
         ':nombre' => $nombre,
         ':tipo' => $tipoProducto,
         ':material' => $material,
+        ':imagen_url' => $imagenUrl,
         ':stock_actual' => $stockActual,
         ':stock_minimo' => $stockMinimo,
         ':stock_objetivo' => $stockObjetivo,

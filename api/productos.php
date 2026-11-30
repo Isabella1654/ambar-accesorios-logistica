@@ -17,6 +17,7 @@ try {
             p.nombre,
             p.tipo_producto,
             p.material,
+            p.imagen_url,
             p.stock_actual,
             p.stock_minimo,
             p.stock_objetivo,
@@ -77,6 +78,7 @@ try {
     $totalRojo = 0;
     $totalAgotados = 0;
     $totalFaltanteObjetivo = 0;
+    $totalUnidadesFisicas = 0;
 
     foreach ($filas as $row) {
         $stockActual = (int) $row['stock_actual'];
@@ -91,6 +93,7 @@ try {
         $faltanteMinimo5 = max(0, 5 - $stockActual);
         $precioFinal = round($precioVenta * (1 - ($descuentoPct / 100)), 2);
 
+        $totalUnidadesFisicas += $stockActual;
         if ($alertaRoja) {
             $totalRojo++;
         }
@@ -106,12 +109,17 @@ try {
             $estadoTexto = 'Alerta roja (< 5 unidades)';
         }
 
+        $imagenUrl = !empty($row['imagen_url'])
+            ? (string) $row['imagen_url']
+            : 'assets/img/productos/' . ($row['tipo_producto'] ?? 'cadenas') . '.svg';
+
         $productos[] = [
             'id' => (int) $row['id'],
             'sku' => $row['sku'],
             'nombre' => $row['nombre'],
             'tipo_producto' => $row['tipo_producto'],
             'material' => $row['material'],
+            'imagen_url' => $imagenUrl,
             'stock_actual' => $stockActual,
             'stock_minimo' => $stockMinimo,
             'stock_objetivo' => $stockObjetivo,
@@ -141,6 +149,7 @@ try {
         'ok' => true,
         'resumen' => [
             'total_referencias' => count($productos),
+            'total_unidades_fisicas' => $totalUnidadesFisicas,
             'en_alerta_roja_menor_5' => $totalRojo,
             'agotados' => $totalAgotados,
             'unidades_faltantes_objetivo' => $totalFaltanteObjetivo,
