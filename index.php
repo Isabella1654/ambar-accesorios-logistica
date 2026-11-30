@@ -6,15 +6,19 @@ declare(strict_types=1);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ámbar Accesorios · Almacén, Logística y Carrito</title>
+  <title>Ámbar Accesorios · Panel Administrativo</title>
   <link rel="stylesheet" href="assets/css/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
+        <span class="admin-pill">Panel Administrativo · Logística &amp; Carrito</span>
         <h1>Ámbar Accesorios</h1>
-        <p>Sistema de Almacén, Reabastecimiento y Carrito · Oro laminado, Rodio, Plata y Complementos</p>
+        <p>Control de Almacén, Alertas (&lt; 5), Precios y Ventas · Oro laminado, Rodio, Plata y Complementos</p>
+      </div>
+      <div>
+        <button id="nuevoProductoBtn" class="btn-gold" type="button">+ Nuevo producto</button>
       </div>
     </div>
   </header>
@@ -51,8 +55,8 @@ declare(strict_types=1);
           <option value="complementos/otros">Complementos / otros</option>
         </select>
 
-        <select id="tipoSelect" aria-label="Filtrar por tipo">
-          <option value="todos">Tipo: Todos</option>
+        <select id="tipoSelect" aria-label="Filtrar por tipo de accesorio">
+          <option value="todos">Accesorio: Todos</option>
           <option value="areticos">Areticos</option>
           <option value="manillas">Manillas</option>
           <option value="cadenas">Cadenas</option>
@@ -80,7 +84,7 @@ declare(strict_types=1);
         <input id="promoInput" type="text" placeholder="Código promo (ej. AMBAR10)" />
         <button id="aplicarPromoBtn" class="btn-secondary btn-sm" type="button">Aplicar</button>
       </div>
-      <div id="promoEstado" style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;"></div>
+      <div id="promoEstado" style="font-size:0.78rem;margin-bottom:8px;"></div>
 
       <div class="totales-box">
         <div class="totales-linea">
@@ -104,7 +108,7 @@ declare(strict_types=1);
       <div class="checkout-form">
         <input id="clienteNombre" type="text" placeholder="Nombre del cliente" />
         <input id="clienteTelefono" type="text" placeholder="Teléfono (opcional)" />
-        <button id="checkoutBtn" class="btn-primary" type="button">Confirmar pedido y descontar stock</button>
+        <button id="checkoutBtn" class="btn-gold" type="button">Confirmar pedido y descontar stock</button>
         <button id="clearCartBtn" class="btn-secondary btn-sm" type="button">Vaciar carrito</button>
       </div>
     </aside>
@@ -116,7 +120,7 @@ declare(strict_types=1);
       <div id="modalBody"></div>
       <div class="modal-footer">
         <button id="modalCancel" class="btn-secondary btn-sm" type="button">Cancelar</button>
-        <button id="modalConfirm" class="btn-primary btn-sm" type="button">Guardar</button>
+        <button id="modalConfirm" class="btn-gold btn-sm" type="button">Guardar</button>
       </div>
     </div>
   </div>

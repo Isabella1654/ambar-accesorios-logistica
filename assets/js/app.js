@@ -9,6 +9,7 @@ const state = {
 };
 
 const el = {
+  nuevoProductoBtn: document.getElementById('nuevoProductoBtn'),
   kpiTotal: document.getElementById('kpiTotal'),
   kpiRojo: document.getElementById('kpiRojo'),
   kpiAgotados: document.getElementById('kpiAgotados'),
@@ -54,7 +55,7 @@ function showToast(msg, isError = false) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     el.toast.className = 'toast';
-  }, 3200);
+  }, 3400);
 }
 
 function openModal(title, htmlContent, onConfirm) {
@@ -77,6 +78,105 @@ el.modalConfirm.addEventListener('click', async () => {
   if (typeof modalCallback === 'function') {
     await modalCallback();
   }
+});
+
+el.nuevoProductoBtn.addEventListener('click', () => {
+  openModal(
+    'Registrar nuevo accesorio · Administración',
+    `
+      <div class="modal-grid">
+        <div>
+          <label class="field-label">SKU / Código</label>
+          <input id="npSku" type="text" placeholder="Ej. AMB-CAD-008" />
+        </div>
+        <div>
+          <label class="field-label">Tipo de accesorio</label>
+          <select id="npTipo">
+            <option value="areticos">Areticos</option>
+            <option value="manillas">Manillas</option>
+            <option value="cadenas">Cadenas</option>
+            <option value="escapulario">Escapulario</option>
+            <option value="bolsos">Bolsos</option>
+            <option value="gafas">Gafas</option>
+            <option value="relojes">Relojes</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+        <div class="full">
+          <label class="field-label">Nombre del accesorio</label>
+          <input id="npNombre" type="text" placeholder="Ej. Cadena eslabón tejido italiano 60cm" />
+        </div>
+        <div>
+          <label class="field-label">Material / Línea</label>
+          <select id="npMaterial">
+            <option value="oro laminado">Oro laminado</option>
+            <option value="rodio">Rodio</option>
+            <option value="plata">Plata</option>
+            <option value="complementos/otros">Complementos / otros</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">Proveedor</label>
+          <select id="npProveedor">
+            <option value="1">Oro Laminado del Caribe</option>
+            <option value="2">Platería & Rodio Premium</option>
+            <option value="3">Distribuidora Rodio Fino</option>
+            <option value="4">Complementos & Moda Mayorista</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">Stock inicial (alerta roja &lt; 5)</label>
+          <input id="npStock" type="number" min="0" value="5" />
+        </div>
+        <div>
+          <label class="field-label">Stock objetivo (reabastecimiento)</label>
+          <input id="npObjetivo" type="number" min="1" value="12" />
+        </div>
+        <div>
+          <label class="field-label">Precio costo (COP)</label>
+          <input id="npCosto" type="number" min="0" step="100" value="25000" />
+        </div>
+        <div>
+          <label class="field-label">Precio venta (COP)</label>
+          <input id="npVenta" type="number" min="0" step="100" value="55000" />
+        </div>
+        <div class="full">
+          <label class="field-label">Rebaja directa (%)</label>
+          <input id="npDescuento" type="number" min="0" max="100" step="0.5" value="0" />
+        </div>
+      </div>
+    `,
+    async () => {
+      const payload = {
+        sku: document.getElementById('npSku').value.trim(),
+        tipo_producto: document.getElementById('npTipo').value,
+        nombre: document.getElementById('npNombre').value.trim(),
+        material: document.getElementById('npMaterial').value,
+        proveedor_id: document.getElementById('npProveedor').value,
+        stock_actual: parseInt(document.getElementById('npStock').value, 10) || 0,
+        stock_minimo: 5,
+        stock_objetivo: parseInt(document.getElementById('npObjetivo').value, 10) || 12,
+        precio_costo: parseFloat(document.getElementById('npCosto').value) || 0,
+        precio_venta: parseFloat(document.getElementById('npVenta').value) || 0,
+        descuento_porcentaje: parseFloat(document.getElementById('npDescuento').value) || 0
+      };
+
+      const res = await fetch('api/guardar_producto.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || 'No se pudo crear el producto', true);
+        return;
+      }
+
+      closeModal();
+      showToast(data.mensaje);
+      await cargarInventario();
+    }
+  );
 });
 
 async function cargarInventario() {
@@ -105,70 +205,78 @@ async function cargarInventario() {
 
 function renderProductos() {
   if (!state.productos.length) {
-    el.productosGrid.innerHTML = '<p>No hay productos que coincidan con el filtro.</p>';
+    el.productosGrid.innerHTML = '<p style="color:var(--muted);">No hay accesorios que coincidan con el filtro.</p>';
     return;
   }
 
   el.productosGrid.innerHTML = state.productos.map((p) => {
     const rojoClass = p.alerta_roja ? 'alerta-roja' : '';
-    const badgeHtml = p.alerta_roja
-      ? `<span class="badge badge-rojo">${p.estado_texto}</span>`
-      : `<span class="badge badge-ok">Disponible</span>`;
+    const bannerText = p.alerta_roja ? `ALERTA ROJA · ${p.estado_texto}` : 'STOCK SALUDABLE · ALMACÉN';
 
-    const promoBadge = p.descuento_porcentaje > 0
-      ? `<span class="badge badge-promo">-${p.descuento_porcentaje}% rebaja</span>`
+    const rebajaHtml = p.descuento_porcentaje > 0
+      ? `
+        <div>
+          <span class="precio-final">${fmtMoney(p.precio_final)}</span>
+          <span class="precio-tachado">${fmtMoney(p.precio_venta)}</span>
+        </div>
+        <span class="badge-rebaja">-${p.descuento_porcentaje}%</span>
+      `
+      : `
+        <div>
+          <span class="precio-final">${fmtMoney(p.precio_venta)}</span>
+        </div>
+      `;
+
+    const disminucionHtml = p.ultima_disminucion
+      ? '<div style="color:#fca5a5;font-weight:700;font-size:0.78rem;">Alarma: última operación disminuyó el stock</div>'
       : '';
-
-    const disminucionText = p.ultima_disminucion
-      ? '<div style="color:#a61b1b;font-weight:600;font-size:0.78rem;margin-top:4px;">Alarma: última operación disminuyó el stock</div>'
-      : '';
-
-    const precioHtml = p.descuento_porcentaje > 0
-      ? `<span class="precio-final">${fmtMoney(p.precio_final)}</span><span class="precio-tachado">${fmtMoney(p.precio_venta)}</span>`
-      : `<span class="precio-final">${fmtMoney(p.precio_venta)}</span>`;
 
     return `
       <article class="prod-card ${rojoClass}">
         <div>
-          <div class="prod-top">
+          <div class="prod-banner">
+            <span>${bannerText}</span>
+            <span>${p.sku}</span>
+          </div>
+
+          <div class="prod-body">
             <div>
-              <div class="sku">${p.sku}</div>
               <h3 class="prod-title">${p.nombre}</h3>
+              <div class="accesorio-highlight">
+                <span class="chip-accesorio">Accesorio: ${p.tipo_producto}</span>
+                <span class="chip-material">${p.material}</span>
+              </div>
             </div>
-            ${badgeHtml}
-          </div>
 
-          <div class="meta-tags" style="margin-top:8px;">
-            <span>${p.tipo_producto}</span>
-            <span>${p.material}</span>
-            ${promoBadge}
-          </div>
+            <div class="precio-showcase">
+              <div>
+                <span class="precio-label">Precio de venta</span>
+                ${rebajaHtml}
+              </div>
+            </div>
 
-          <div class="stock-box" style="margin-top:10px;">
-            <div><strong>Hay:</strong> ${p.stock_actual} und.</div>
-            <div><strong>Faltan (obj):</strong> ${p.faltante_objetivo} und.</div>
-            <div><strong>Mínimo alerta:</strong> &lt; ${p.stock_minimo}</div>
-            <div><strong>Objetivo:</strong> ${p.stock_objetivo} und.</div>
-          </div>
-          ${disminucionText}
+            <div class="stock-box">
+              <div><strong>Hay en almacén:</strong> ${p.stock_actual} und.</div>
+              <div><strong>Faltan (obj):</strong> ${p.faltante_objetivo} und.</div>
+              <div><strong>Umbral rojo:</strong> &lt; ${p.stock_minimo}</div>
+              <div><strong>Stock objetivo:</strong> ${p.stock_objetivo} und.</div>
+            </div>
 
-          <div class="precios-box" style="margin-top:10px;">
-            <span>Venta:</span>
-            <div>${precioHtml}</div>
-          </div>
+            ${disminucionHtml}
 
-          <div class="proveedor-info">
-            <strong>Proveedor:</strong> ${p.proveedor.nombre}
-            ${p.proveedor.telefono ? ` · Tel: ${p.proveedor.telefono}` : ''}
+            <div class="proveedor-info">
+              <strong>Proveedor:</strong> ${p.proveedor.nombre}
+              ${p.proveedor.telefono ? ` · ${p.proveedor.telefono}` : ''}
+            </div>
           </div>
         </div>
 
         <div class="card-actions">
-          <button class="btn-primary btn-sm" onclick="accionCarrito('add', ${p.id})" ${p.stock_actual <= 0 ? 'disabled' : ''}>
+          <button class="btn-gold btn-sm" onclick="accionCarrito('add', ${p.id})" ${p.stock_actual <= 0 ? 'disabled' : ''}>
             + Carrito
           </button>
           <button class="btn-secondary btn-sm" onclick="abrirModalMovimiento(${p.id})">
-            Stock / Alarma
+            Stock
           </button>
           <button class="btn-secondary btn-sm" onclick="abrirModalPrecio(${p.id})">
             Precio
@@ -197,7 +305,7 @@ function renderCarrito(cart) {
   const items = cart.items || [];
 
   if (!items.length) {
-    el.cartItems.innerHTML = '<p style="color:var(--muted);font-size:0.88rem;">El carrito está vacío. Agrega accesorios desde el almacén.</p>';
+    el.cartItems.innerHTML = '<p style="color:var(--muted);font-size:0.88rem;">El carrito está vacío. Agrega accesorios desde el catálogo.</p>';
   } else {
     el.cartItems.innerHTML = items.map((it) => `
       <div class="cart-item">
@@ -207,7 +315,8 @@ function renderCarrito(cart) {
         </div>
         <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">
           ${fmtMoney(it.precio_unitario)} c/u
-          ${it.descuento_porcentaje > 0 ? ` · Rebaja ${it.descuento_porcentaje}\%` : ''} ${it.descuento_promo > 0 ? ` · Promo -${fmtMoney(it.descuento_promo)}` : ''}
+          ${it.descuento_porcentaje > 0 ? ` · Rebaja ${it.descuento_porcentaje}%` : ''}
+          ${it.descuento_promo > 0 ? ` · Promo -${fmtMoney(it.descuento_promo)}` : ''}
         </div>
         <div class="qty-controls">
           <button class="btn-secondary btn-sm" onclick="accionCarrito('decrement', ${it.producto_id})">-</button>
@@ -226,17 +335,18 @@ function renderCarrito(cart) {
 
   if (cart.promocion && cart.promocion.codigo_ingresado) {
     if (cart.promocion.aplicada) {
-      el.promoEstado.style.color = '#186a3b';
+      el.promoEstado.style.color = '#4ade80';
       el.promoEstado.textContent = `Promoción activa: ${cart.promocion.nombre}`;
     } else if (cart.promocion.valida) {
-      el.promoEstado.style.color = '#754e16';
-      el.promoEstado.textContent = `Código válido (${cart.promocion.nombre}), pero no aplica a las cantidades actuales.`;
+      el.promoEstado.style.color = '#f0b94d';
+      el.promoEstado.textContent = `Código válido (${cart.promocion.nombre}), sin descuento en estas cantidades.`;
     } else {
-      el.promoEstado.style.color = '#a61b1b';
+      el.promoEstado.style.color = '#f87171';
       el.promoEstado.textContent = 'Código promocional no válido o vencido.';
     }
   } else {
-    el.promoEstado.textContent = 'Prueba el código AMBAR10 (10% extra).';
+    el.promoEstado.style.color = '#b5ada2';
+    el.promoEstado.textContent = 'Código de prueba: AMBAR10 (10% extra).';
   }
 }
 
@@ -266,14 +376,25 @@ function abrirModalMovimiento(productoId) {
     `Movimiento de stock · ${p.nombre}`,
     `
       <div class="modal-grid">
-        <div style="font-size:0.85rem;color:var(--muted);">Stock actual: <strong>${p.stock_actual}</strong> (Alerta roja &lt; 5)</div>
-        <select id="movTipo">
-          <option value="ENTRADA">ENTRADA (Llegada de pedido / compra)</option>
-          <option value="SALIDA">SALIDA (Disminución / despacho)</option>
-          <option value="AJUSTE">AJUSTE (Establecer stock exacto)</option>
-        </select>
-        <input id="movCantidad" type="number" min="0" value="1" placeholder="Cantidad" />
-        <input id="movMotivo" type="text" placeholder="Motivo (ej. Pedido proveedor, venta, conteo)" />
+        <div class="full" style="font-size:0.85rem;color:var(--muted);">
+          Accesorio: <strong style="color:var(--text);">${p.tipo_producto}</strong> · Stock actual: <strong style="color:var(--gold-bright);">${p.stock_actual}</strong> (Alerta roja &lt; 5)
+        </div>
+        <div class="full">
+          <label class="field-label">Tipo de movimiento</label>
+          <select id="movTipo">
+            <option value="ENTRADA">ENTRADA (Llegada de pedido / compra)</option>
+            <option value="SALIDA">SALIDA (Disminución / despacho)</option>
+            <option value="AJUSTE">AJUSTE (Establecer stock exacto)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">Cantidad</label>
+          <input id="movCantidad" type="number" min="0" value="1" />
+        </div>
+        <div>
+          <label class="field-label">Motivo</label>
+          <input id="movMotivo" type="text" placeholder="Ej. Pedido proveedor, venta" />
+        </div>
       </div>
     `,
     async () => {
@@ -307,13 +428,22 @@ function abrirModalPrecio(productoId) {
     `Actualizar precio · ${p.nombre}`,
     `
       <div class="modal-grid">
-        <label style="font-size:0.82rem;">Precio costo (actual: ${fmtMoney(p.precio_costo)})</label>
-        <input id="precioCostoInput" type="number" step="100" value="${p.precio_costo}" />
-        <label style="font-size:0.82rem;">Precio venta (actual: ${fmtMoney(p.precio_venta)})</label>
-        <input id="precioVentaInput" type="number" step="100" value="${p.precio_venta}" />
-        <label style="font-size:0.82rem;">Rebaja directa (%)</label>
-        <input id="descuentoInput" type="number" step="0.5" min="0" max="100" value="${p.descuento_porcentaje}" />
-        <input id="motivoPrecioInput" type="text" placeholder="Motivo del cambio (ej. Ajuste proveedor)" />
+        <div>
+          <label class="field-label">Precio costo (actual: ${fmtMoney(p.precio_costo)})</label>
+          <input id="precioCostoInput" type="number" step="100" value="${p.precio_costo}" />
+        </div>
+        <div>
+          <label class="field-label">Precio venta (actual: ${fmtMoney(p.precio_venta)})</label>
+          <input id="precioVentaInput" type="number" step="100" value="${p.precio_venta}" />
+        </div>
+        <div>
+          <label class="field-label">Rebaja directa (%)</label>
+          <input id="descuentoInput" type="number" step="0.5" min="0" max="100" value="${p.descuento_porcentaje}" />
+        </div>
+        <div>
+          <label class="field-label">Motivo del cambio</label>
+          <input id="motivoPrecioInput" type="text" placeholder="Ej. Ajuste proveedor" />
+        </div>
       </div>
     `,
     async () => {
