@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <circle cx="90" cy="90" r="84" fill="#f3c697" stroke="#24152e" stroke-width="4"/>
+  <circle cx="90" cy="90" r="78" fill="none" stroke="#8a5a2b" stroke-width="1" opacity="0.5"/>
+  <text x="90" y="92" text-anchor="middle" font-family="Georgia, serif" font-size="27" letter-spacing="4" fill="#231629">ÁMBAR</text>
+  <line x1="34" y1="101" x2="146" y2="101" stroke="#6f4722" stroke-width="1.2"/>
+  <text x="90" y="114" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10" letter-spacing="3.2" fill="#4e3118">ACCESORIOS</text>
+  <line x1="34" y1="120" x2="146" y2="120" stroke="#6f4722" stroke-width="1.2"/>
+  <text x="90" y="135" text-anchor="middle" font-family="Georgia, italic, serif" font-size="9.5" fill="#5c381a">Administración</text>
+  <path d="M142 63 C149 52, 160 56, 152 68 C161 72, 152 81, 144 73 Z" fill="#c96a1b" stroke="#3c1e08" stroke-width="1"/>
+</svg>

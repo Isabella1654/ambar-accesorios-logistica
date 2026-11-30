@@ -2,175 +2,304 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../config/auth_guard.php';
+requireAdminAuth();
 require_once __DIR__ . '/../config/db.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
-    echo json_encode(['ok' => false, 'error' => 'Método no permitido. Usa POST.'], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
-if (empty($_SESSION['ambar_admin_auth'])) {
-    http_response_code(403);
-    echo json_encode(['ok' => false, 'error' => 'Debes iniciar sesión como Andrea para crear productos.'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => 'Método no permitido.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
 $raw = file_get_contents('php://input');
-$input = json_decode($raw, true);
-if (!is_array($input)) {
-    $input = $_POST;
-}
+$jsonInput = json_decode($raw, true);
+$input = is_array($jsonInput) ? $jsonInput : $_POST;
 
-$sku = strtoupper(trim((string) ($input['sku'] ?? '')));
-$nombre = trim((string) ($input['nombre'] ?? ''));
-$tipoProducto = strtolower(trim((string) ($input['tipo_producto'] ?? 'otro')));
-$material = strtolower(trim((string) ($input['material'] ?? 'complementos/otros')));
-$imagenUrl = trim((string) ($input['imagen_url'] ?? ''));
-$stockActual = isset($input['stock_actual']) ? max(0, (int) $input['stock_actual']) : 0;
-$stockMinimo = isset($input['stock_minimo']) ? max(1, (int) $input['stock_minimo']) : 5;
-$stockObjetivo = isset($input['stock_objetivo']) ? max(1, (int) $input['stock_objetivo']) : 12;
-$precioCosto = isset($input['precio_costo']) ? max(0.0, (float) $input['precio_costo']) : 0.0;
-$precioVenta = isset($input['precio_venta']) ? max(0.0, (float) $input['precio_venta']) : 0.0;
-$descuentoPct = isset($input['descuento_porcentaje']) ? min(100.0, max(0.0, (float) $input['descuento_porcentaje'])) : 0.0;
-$proveedorId = isset($input['proveedor_id']) && $input['proveedor_id'] !== '' ? (int) $input['proveedor_id'] : null;
+$accion = strtolower(trim((string) ($input['accion'] ?? 'save')));
+$id = isset($input['id']) && $input['id'] !== '' ? (int) $input['id'] : 0;
 
-$tiposValidos = ['areticos', 'manillas', 'cadenas', 'escapulario', 'bolsos', 'gafas', 'relojes', 'otro'];
-$materialesValidos = ['oro laminado', 'rodio', 'plata', 'complementos/otros'];
-
-if ($sku === '' || $nombre === '') {
-    http_response_code(400);
-    echo json_encode(['ok' => false, 'error' => 'SKU y nombre del accesorio son obligatorios.'], JSON_UNESCAPED_UNICODE);
+// Desactivación lógica (conserva historial)
+if ($accion === 'deactivate') {
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'ID de producto inválido.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $stmt = $pdo->prepare("UPDATE productos SET activo = 0 WHERE id = :id");
+    $stmt->execute([':id' => $id]);
+    echo json_encode(['ok' => true, 'mensaje' => 'Producto desactivado correctamente (historial conservado).'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-if (!in_array($tipoProducto, $tiposValidos, true)) {
-    $tipoProducto = 'otro';
-}
-
-if (!in_array($material, $materialesValidos, true)) {
-    $material = 'complementos/otros';
-}
-
-if (!empty($_FILES['imagen_archivo']) && $_FILES['imagen_archivo']['error'] === UPLOAD_ERR_OK) {
-    $tmpPath = $_FILES['imagen_archivo']['tmp_name'];
-    $origName = (string) $_FILES['imagen_archivo']['name'];
-    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-    $permitidas = ['jpg', 'jpeg', 'png', 'webp', 'svg'];
-    if (in_array($ext, $permitidas, true)) {
-        $dirSubidas = __DIR__ . '/../assets/img/productos';
-        if (!is_dir($dirSubidas)) {
-            mkdir($dirSubidas, 0775, true);
-        }
-        $nombreArchivo = 'prod_' . bin2hex(random_bytes(6)) . '.' . $ext;
-        $destino = $dirSubidas . '/' . $nombreArchivo;
-        if (move_uploaded_file($tmpPath, $destino)) {
-            $imagenUrl = 'assets/img/productos/' . $nombreArchivo;
+// Eliminar fotografía real
+if ($accion === 'delete_photo') {
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'ID de producto inválido.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $stmt = $pdo->prepare("SELECT imagen_url FROM productos WHERE id = :id LIMIT 1");
+    $stmt->execute([':id' => $id]);
+    $row = $stmt->fetch();
+    if ($row && !empty($row['imagen_url'])) {
+        $ruta = (string) $row['imagen_url'];
+        if (str_starts_with($ruta, 'assets/img/productos/prod_')) {
+            $abs = __DIR__ . '/../' . $ruta;
+            if (is_file($abs)) {
+                @unlink($abs);
+            }
         }
     }
+    $upd = $pdo->prepare("UPDATE productos SET imagen_url = NULL WHERE id = :id");
+    $upd->execute([':id' => $id]);
+    echo json_encode(['ok' => true, 'mensaje' => 'Fotografía eliminada. Se mostrará la imagen predeterminada.'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
-if ($imagenUrl === '') {
-    $baseSvg = in_array($tipoProducto, ['cadenas', 'areticos', 'manillas', 'escapulario', 'bolsos', 'gafas', 'relojes'], true)
-        ? $tipoProducto
-        : 'cadenas';
-    $imagenUrl = "assets/img/productos/{$baseSvg}.svg";
+// Actualizar solo promoción/descuento
+if ($accion === 'promo') {
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'ID de producto inválido.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $precioVenta = isset($input['precio_venta']) ? (float) $input['precio_venta'] : -1;
+    $descuento = isset($input['descuento_porcentaje']) ? (float) $input['descuento_porcentaje'] : 0;
+    $promoActiva = !empty($input['promo_activa']) && (string) $input['promo_activa'] !== '0' ? 1 : 0;
+
+    if ($precioVenta < 0 || $descuento < 0 || $descuento > 95) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Precio debe ser >= 0 y descuento entre 0% y 95%.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $pdo->beginTransaction();
+    $cur = $pdo->prepare("SELECT precio_costo, precio_venta FROM productos WHERE id = :id FOR UPDATE");
+    $cur->execute([':id' => $id]);
+    $old = $cur->fetch();
+    if (!$old) {
+        $pdo->rollBack();
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Producto no encontrado.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ((float) $old['precio_venta'] !== round($precioVenta, 2)) {
+        $hist = $pdo->prepare("
+            INSERT INTO historial_precios (producto_id, precio_costo_anterior, precio_costo_nuevo, precio_venta_anterior, precio_venta_nuevo, motivo)
+            VALUES (:pid, :ca, :cn, :va, :vn, 'Actualización de precio y promoción')
+        ");
+        $hist->execute([
+            ':pid' => $id,
+            ':ca' => $old['precio_costo'],
+            ':cn' => $old['precio_costo'],
+            ':va' => $old['precio_venta'],
+            ':vn' => round($precioVenta, 2),
+        ]);
+    }
+
+    $upd = $pdo->prepare("
+        UPDATE productos
+        SET precio_venta = :pv, descuento_porcentaje = :desc, promo_activa = :pa
+        WHERE id = :id
+    ");
+    $upd->execute([
+        ':pv' => round($precioVenta, 2),
+        ':desc' => round($descuento, 2),
+        ':pa' => $promoActiva,
+        ':id' => $id,
+    ]);
+    $pdo->commit();
+
+    echo json_encode(['ok' => true, 'mensaje' => 'Precio y promoción actualizados.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// Crear o editar producto completo
+$sku = strtoupper(trim((string) ($input['sku'] ?? '')));
+$nombre = trim((string) ($input['nombre'] ?? ''));
+$categoriaId = isset($input['categoria_id']) ? (int) $input['categoria_id'] : 0;
+$materialId = isset($input['material_id']) ? (int) $input['material_id'] : 0;
+$stockActual = isset($input['stock_actual']) ? (int) $input['stock_actual'] : 0;
+$stockMaximo = isset($input['stock_maximo']) ? (int) $input['stock_maximo'] : 5;
+$umbralAlerta = isset($input['umbral_alerta']) ? (int) $input['umbral_alerta'] : 2;
+$precioCosto = isset($input['precio_costo']) ? (float) $input['precio_costo'] : 0.0;
+$precioVenta = isset($input['precio_venta']) ? (float) $input['precio_venta'] : 0.0;
+$descuento = isset($input['descuento_porcentaje']) ? (float) $input['descuento_porcentaje'] : 0.0;
+$promoActiva = !empty($input['promo_activa']) && (string) $input['promo_activa'] !== '0' ? 1 : 0;
+$proveedorId = isset($input['proveedor_id']) && $input['proveedor_id'] !== '' ? (int) $input['proveedor_id'] : null;
+
+if ($sku === '' || $nombre === '') {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'El SKU y el nombre del producto son obligatorios.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($stockMaximo < 1 || $stockActual < 0 || $stockActual > $stockMaximo) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => "Las existencias deben estar entre 0 y el máximo permitido ({$stockMaximo})."], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($umbralAlerta < 0 || $umbralAlerta > $stockMaximo) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'El umbral de alerta debe estar entre 0 y el stock máximo.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($precioCosto < 0 || $precioVenta < 0 || $descuento < 0 || $descuento > 95) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'Precios no pueden ser negativos y el descuento debe estar entre 0% y 95%.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$rutaFotoNueva = null;
+if (!empty($_FILES['imagen_archivo']) && $_FILES['imagen_archivo']['error'] === UPLOAD_ERR_OK) {
+    $tmp = $_FILES['imagen_archivo']['tmp_name'];
+    $ext = strtolower(pathinfo((string) $_FILES['imagen_archivo']['name'], PATHINFO_EXTENSION));
+    $permitidas = ['jpg', 'jpeg', 'png', 'webp'];
+    if (!in_array($ext, $permitidas, true)) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Formato de imagen no válido. Usa JPG, PNG o WEBP.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $dir = __DIR__ . '/../assets/img/productos';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+    $archivo = 'prod_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    if (move_uploaded_file($tmp, $dir . '/' . $archivo)) {
+        $rutaFotoNueva = 'assets/img/productos/' . $archivo;
+    }
 }
 
 try {
     $pdo->beginTransaction();
 
-    $chkSku = $pdo->prepare("SELECT id FROM productos WHERE sku = :sku LIMIT 1");
-    $chkSku->execute([':sku' => $sku]);
+    $chkSku = $pdo->prepare("SELECT id FROM productos WHERE sku = :sku AND id <> :id LIMIT 1");
+    $chkSku->execute([':sku' => $sku, ':id' => $id]);
     if ($chkSku->fetch()) {
         $pdo->rollBack();
         http_response_code(409);
-        echo json_encode(['ok' => false, 'error' => "Ya existe un producto con el SKU {$sku}."], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'error' => "El SKU {$sku} ya está asignado a otro producto."], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    if ($proveedorId !== null) {
-        $chkProv = $pdo->prepare("SELECT id FROM proveedores WHERE id = :id LIMIT 1");
-        $chkProv->execute([':id' => $proveedorId]);
-        if (!$chkProv->fetch()) {
-            $proveedorId = null;
+    if ($id > 0) {
+        $cur = $pdo->prepare("SELECT * FROM productos WHERE id = :id FOR UPDATE");
+        $cur->execute([':id' => $id]);
+        $old = $cur->fetch();
+        if (!$old) {
+            $pdo->rollBack();
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Producto no encontrado.'], JSON_UNESCAPED_UNICODE);
+            exit;
         }
+
+        $imagenFinal = $rutaFotoNueva ?? $old['imagen_url'];
+        if ($rutaFotoNueva && !empty($old['imagen_url']) && str_starts_with((string) $old['imagen_url'], 'assets/img/productos/prod_')) {
+            $oldAbs = __DIR__ . '/../' . $old['imagen_url'];
+            if (is_file($oldAbs)) {
+                @unlink($oldAbs);
+            }
+        }
+
+        if ((float) $old['precio_costo'] !== round($precioCosto, 2) || (float) $old['precio_venta'] !== round($precioVenta, 2)) {
+            $hist = $pdo->prepare("
+                INSERT INTO historial_precios (producto_id, precio_costo_anterior, precio_costo_nuevo, precio_venta_anterior, precio_venta_nuevo, motivo)
+                VALUES (:pid, :ca, :cn, :va, :vn, 'Edición administrativa de producto')
+            ");
+            $hist->execute([
+                ':pid' => $id,
+                ':ca' => $old['precio_costo'],
+                ':cn' => round($precioCosto, 2),
+                ':va' => $old['precio_venta'],
+                ':vn' => round($precioVenta, 2),
+            ]);
+        }
+
+        $upd = $pdo->prepare("
+            UPDATE productos
+            SET sku = :sku,
+                nombre = :nombre,
+                categoria_id = :cat_id,
+                material_id = :mat_id,
+                imagen_url = :img,
+                stock_maximo = :smax,
+                umbral_alerta = :umbral,
+                precio_costo = :pc,
+                precio_venta = :pv,
+                descuento_porcentaje = :desc,
+                promo_activa = :pa,
+                proveedor_id = :prov
+            WHERE id = :id
+        ");
+        $upd->execute([
+            ':sku' => $sku,
+            ':nombre' => $nombre,
+            ':cat_id' => $categoriaId > 0 ? $categoriaId : null,
+            ':mat_id' => $materialId > 0 ? $materialId : null,
+            ':img' => $imagenFinal,
+            ':smax' => $stockMaximo,
+            ':umbral' => $umbralAlerta,
+            ':pc' => round($precioCosto, 2),
+            ':pv' => round($precioVenta, 2),
+            ':desc' => round($descuento, 2),
+            ':pa' => $promoActiva,
+            ':prov' => $proveedorId,
+            ':id' => $id,
+        ]);
+
+        $pdo->commit();
+        echo json_encode(['ok' => true, 'mensaje' => 'Producto actualizado correctamente.'], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     $ins = $pdo->prepare("
         INSERT INTO productos (
-            sku, nombre, tipo_producto, material, imagen_url,
-            stock_actual, stock_minimo, stock_objetivo,
-            precio_costo, precio_venta, descuento_porcentaje, proveedor_id
+            sku, nombre, categoria_id, material_id, tipo_producto, material, imagen_url,
+            stock_actual, stock_minimo, stock_maximo, umbral_alerta, stock_objetivo,
+            precio_costo, precio_venta, descuento_porcentaje, promo_activa, proveedor_id, activo
         ) VALUES (
-            :sku, :nombre, :tipo, :material, :imagen_url,
-            :stock_actual, :stock_minimo, :stock_objetivo,
-            :precio_costo, :precio_venta, :descuento_porcentaje, :proveedor_id
+            :sku, :nombre, :cat_id, :mat_id, 'otro', 'complementos/otros', :img,
+            :sact, :umbral, :smax, :umbral2, :smax2,
+            :pc, :pv, :desc, :pa, :prov, 1
         )
     ");
     $ins->execute([
         ':sku' => $sku,
         ':nombre' => $nombre,
-        ':tipo' => $tipoProducto,
-        ':material' => $material,
-        ':imagen_url' => $imagenUrl,
-        ':stock_actual' => $stockActual,
-        ':stock_minimo' => $stockMinimo,
-        ':stock_objetivo' => $stockObjetivo,
-        ':precio_costo' => $precioCosto,
-        ':precio_venta' => $precioVenta,
-        ':descuento_porcentaje' => $descuentoPct,
-        ':proveedor_id' => $proveedorId,
+        ':cat_id' => $categoriaId > 0 ? $categoriaId : null,
+        ':mat_id' => $materialId > 0 ? $materialId : null,
+        ':img' => $rutaFotoNueva,
+        ':sact' => $stockActual,
+        ':umbral' => $umbralAlerta,
+        ':smax' => $stockMaximo,
+        ':umbral2' => $umbralAlerta,
+        ':smax2' => $stockMaximo,
+        ':pc' => round($precioCosto, 2),
+        ':pv' => round($precioVenta, 2),
+        ':desc' => round($descuento, 2),
+        ':pa' => $promoActiva,
+        ':prov' => $proveedorId,
     ]);
-
     $nuevoId = (int) $pdo->lastInsertId();
 
     if ($stockActual > 0) {
-        $insMov = $pdo->prepare("
-            INSERT INTO movimientos_inventario
-                (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, disminuyo, motivo)
-            VALUES
-                (:pid, 'ENTRADA', :cant, 0, :stock_nvo, 0, 'Ingreso inicial en almacén')
+        $mov = $pdo->prepare("
+            INSERT INTO movimientos_inventario (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, disminuyo, motivo)
+            VALUES (:pid, 'ENTRADA', :cant, 0, :sact, 0, 'Registro inicial de producto')
         ");
-        $insMov->execute([
-            ':pid' => $nuevoId,
-            ':cant' => $stockActual,
-            ':stock_nvo' => $stockActual,
-        ]);
-    }
-
-    if ($stockActual < 5) {
-        $tipoAlerta = $stockActual <= 0 ? 'AGOTADO' : 'STOCK_MENOR_5';
-        $faltante = max(0, $stockObjetivo - $stockActual);
-        $insAl = $pdo->prepare("
-            INSERT INTO alertas_reabastecimiento (producto_id, tipo_alerta, cantidad_faltante, estado)
-            VALUES (:pid, :tipo, :faltante, 'PENDIENTE')
-        ");
-        $insAl->execute([
-            ':pid' => $nuevoId,
-            ':tipo' => $tipoAlerta,
-            ':faltante' => $faltante,
-        ]);
+        $mov->execute([':pid' => $nuevoId, ':cant' => $stockActual, ':sact' => $stockActual]);
     }
 
     $pdo->commit();
-
-    echo json_encode([
-        'ok' => true,
-        'mensaje' => "Accesorio '{$nombre}' agregado al almacén.",
-        'producto_id' => $nuevoId,
-    ], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'mensaje' => "Producto '{$nombre}' creado exitosamente.", 'id' => $nuevoId], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode([
-        'ok' => false,
-        'error' => 'No se pudo guardar el producto.',
-        'detalle' => $e->getMessage(),
-    ], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => 'Error al guardar el producto.', 'detalle' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 }

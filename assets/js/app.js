@@ -1,53 +1,53 @@
 const state = {
+  admin: null,
+  vista: 'inicio',
   q: '',
-  material: 'todos',
-  tipo: 'todos',
-  soloRojo: false,
-  codigoPromo: '',
-  autenticado: false,
-  usuario: null,
+  materialId: '',
+  categoriaId: '',
+  estadoFiltro: 'todos',
+  kpis: {
+    total_productos: 0,
+    total_unidades: 0,
+    total_bajos: 0,
+    total_agotados: 0,
+    valor_total_inventario: 0
+  },
   productos: [],
-  carrito: null
+  categorias: [],
+  materiales: [],
+  proveedores: [],
+  config: {},
+  reportes: { movimientos: [], por_material: [] }
 };
 
 const el = {
-  estadoSesionBadge: document.getElementById('estadoSesionBadge'),
-  loginBtn: document.getElementById('loginBtn'),
-  logoutBtn: document.getElementById('logoutBtn'),
+  loginScreen: document.getElementById('loginScreen'),
+  loginForm: document.getElementById('loginForm'),
+  loginUsuario: document.getElementById('loginUsuario'),
+  loginClave: document.getElementById('loginClave'),
+  togglePassBtn: document.getElementById('togglePassBtn'),
+  loginError: document.getElementById('loginError'),
+  loginSubmitBtn: document.getElementById('loginSubmitBtn'),
+  appShell: document.getElementById('appShell'),
+  sidebar: document.getElementById('sidebar'),
+  menuToggle: document.getElementById('menuToggle'),
+  pageTitle: document.getElementById('pageTitle'),
+  adminNombreTop: document.getElementById('adminNombreTop'),
   nuevoProductoBtn: document.getElementById('nuevoProductoBtn'),
-  kpiTotal: document.getElementById('kpiTotal'),
-  kpiUnidades: document.getElementById('kpiUnidades'),
-  kpiRojo: document.getElementById('kpiRojo'),
-  kpiAgotados: document.getElementById('kpiAgotados'),
-  kpiFaltantes: document.getElementById('kpiFaltantes'),
-  buscarInput: document.getElementById('buscarInput'),
-  materialSelect: document.getElementById('materialSelect'),
-  tipoSelect: document.getElementById('tipoSelect'),
-  soloRojoCheck: document.getElementById('soloRojoCheck'),
-  productosGrid: document.getElementById('productosGrid'),
-  cartItems: document.getElementById('cartItems'),
-  promoInput: document.getElementById('promoInput'),
-  aplicarPromoBtn: document.getElementById('aplicarPromoBtn'),
-  promoEstado: document.getElementById('promoEstado'),
-  cartSubtotal: document.getElementById('cartSubtotal'),
-  cartRebajas: document.getElementById('cartRebajas'),
-  cartPromoDesc: document.getElementById('cartPromoDesc'),
-  cartTotal: document.getElementById('cartTotal'),
-  clienteNombre: document.getElementById('clienteNombre'),
-  clienteTelefono: document.getElementById('clienteTelefono'),
-  checkoutBtn: document.getElementById('checkoutBtn'),
-  clearCartBtn: document.getElementById('clearCartBtn'),
-  toast: document.getElementById('toast'),
+  badgeAgotados: document.getElementById('badgeAgotados'),
+  badgeAlertas: document.getElementById('badgeAlertas'),
+  vistaContainer: document.getElementById('vistaContainer'),
   modalBackdrop: document.getElementById('modalBackdrop'),
   modalTitle: document.getElementById('modalTitle'),
   modalBody: document.getElementById('modalBody'),
   modalConfirm: document.getElementById('modalConfirm'),
-  modalCancel: document.getElementById('modalCancel')
+  modalCancel: document.getElementById('modalCancel'),
+  toast: document.getElementById('toast')
 };
 
 let modalCallback = null;
 
-function fmtMoney(val) {
+function fmtCOP(val) {
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',
@@ -64,10 +64,11 @@ function showToast(msg, isError = false) {
   }, 3400);
 }
 
-function openModal(title, htmlContent, onConfirm, confirmText = 'Guardar') {
+function openModal(title, html, onConfirm, confirmLabel = 'Guardar', showConfirm = true) {
   el.modalTitle.textContent = title;
-  el.modalBody.innerHTML = htmlContent;
-  el.modalConfirm.textContent = confirmText;
+  el.modalBody.innerHTML = html;
+  el.modalConfirm.textContent = confirmLabel;
+  el.modalConfirm.style.display = showConfirm ? 'inline-block' : 'none';
   modalCallback = onConfirm;
   el.modalBackdrop.classList.add('open');
 }
@@ -87,555 +88,838 @@ el.modalConfirm.addEventListener('click', async () => {
   }
 });
 
-function actualizarUIAuth() {
-  if (state.autenticado) {
-    el.estadoSesionBadge.textContent = `Propietaria: ${state.usuario || 'Andrea'} (Admin activo)`;
-    el.loginBtn.style.display = 'none';
-    el.logoutBtn.style.display = 'inline-block';
-    el.nuevoProductoBtn.style.display = 'inline-block';
-  } else {
-    el.estadoSesionBadge.textContent = 'Modo Tienda / Invitado · Ingresa como Andrea para administrar';
-    el.loginBtn.style.display = 'inline-block';
-    el.logoutBtn.style.display = 'none';
-    el.nuevoProductoBtn.style.display = 'none';
-  }
-  renderProductos();
-}
+el.togglePassBtn.addEventListener('click', () => {
+  const esPass = el.loginClave.type === 'password';
+  el.loginClave.type = esPass ? 'text' : 'password';
+  el.togglePassBtn.textContent = esPass ? 'Ocultar' : 'Mostrar';
+});
 
-function abrirModalLogin() {
-  openModal(
-    'Ingreso Administración · Ámbar Accesorios',
-    `
-      <div class="modal-grid">
-        <div class="full">
-          <label class="field-label">Usuario</label>
-          <input id="loginUsuario" type="text" placeholder="Andrea" autocomplete="username" />
-        </div>
-        <div class="full">
-          <label class="field-label">Contraseña</label>
-          <input id="loginClave" type="password" placeholder="••••" autocomplete="current-password" />
-        </div>
-      </div>
-    `,
-    async () => {
-      const usuario = document.getElementById('loginUsuario').value.trim();
-      const clave = document.getElementById('loginClave').value.trim();
+el.menuToggle.addEventListener('click', () => {
+  el.sidebar.classList.toggle('open');
+});
 
-      const res = await fetch('api/auth.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'login', usuario, clave })
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        showToast(data.error || 'Credenciales inválidas', true);
-        return;
-      }
-
-      state.autenticado = true;
-      state.usuario = data.usuario;
-      closeModal();
-      actualizarUIAuth();
-      showToast(`${data.mensaje} Hay ${el.kpiTotal.textContent} referencias en el catálogo.`);
-    },
-    'Ingresar'
-  );
-}
-
-async function verificarSesion() {
-  const res = await fetch('api/auth.php');
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, options);
   const data = await res.json();
-  state.autenticado = Boolean(data.autenticado);
-  state.usuario = data.usuario || null;
-  actualizarUIAuth();
+  if (res.status === 401 || data.requiere_login) {
+    mostrarLogin();
+    throw new Error(data.error || 'Sesión expirada');
+  }
+  return data;
 }
 
-el.loginBtn.addEventListener('click', abrirModalLogin);
+function mostrarLogin() {
+  state.admin = null;
+  el.appShell.style.display = 'none';
+  el.loginScreen.style.display = 'flex';
+}
 
-el.logoutBtn.addEventListener('click', async () => {
+async function iniciarApp(admin) {
+  state.admin = admin;
+  el.adminNombreTop.textContent = admin.nombre || admin.usuario;
+  el.loginScreen.style.display = 'none';
+  el.appShell.style.display = 'flex';
+  await Promise.all([cargarCatalogos(), cargarInventario()]);
+  renderVista();
+}
+
+el.loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  el.loginError.classList.remove('show');
+  el.loginSubmitBtn.disabled = true;
+  el.loginSubmitBtn.textContent = 'Verificando...';
+
+  try {
+    const res = await fetch('api/auth.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accion: 'login',
+        usuario: el.loginUsuario.value.trim(),
+        clave: el.loginClave.value
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      el.loginError.textContent = data.error || 'Credenciales incorrectas.';
+      el.loginError.classList.add('show');
+      return;
+    }
+    el.loginClave.value = '';
+    await iniciarApp(data.admin);
+    showToast(data.mensaje);
+  } catch (err) {
+    el.loginError.textContent = 'Error de conexión con el servidor.';
+    el.loginError.classList.add('show');
+  } finally {
+    el.loginSubmitBtn.disabled = false;
+    el.loginSubmitBtn.textContent = 'Iniciar sesión';
+  }
+});
+
+async function cerrarSesion() {
   await fetch('api/auth.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ accion: 'logout' })
   });
-  state.autenticado = false;
-  state.usuario = null;
-  actualizarUIAuth();
-  showToast('Sesión de administración cerrada.');
-});
+  mostrarLogin();
+}
 
-el.nuevoProductoBtn.addEventListener('click', () => {
-  if (!state.autenticado) {
-    abrirModalLogin();
+async function cargarCatalogos() {
+  const data = await apiFetch('api/catalogos.php');
+  if (!data.ok) return;
+  state.categorias = data.categorias || [];
+  state.materiales = data.materiales || [];
+  state.proveedores = data.proveedores || [];
+  state.config = data.config || {};
+  state.reportes = data.reportes || { movimientos: [], por_material: [] };
+}
+
+async function cargarInventario() {
+  let estadoQuery = state.estadoFiltro;
+  if (state.vista === 'agotados') estadoQuery = 'agotados';
+  if (state.vista === 'alertas') estadoQuery = 'alertas';
+
+  const params = new URLSearchParams({
+    q: state.q,
+    material_id: state.materialId,
+    categoria_id: state.categoriaId,
+    estado: estadoQuery
+  });
+
+  const data = await apiFetch(`api/productos.php?${params.toString()}`);
+  if (!data.ok) {
+    showToast(data.error || 'No se pudo cargar el inventario', true);
     return;
   }
 
+  state.kpis = data.kpis;
+  state.productos = data.data || [];
+  el.badgeAgotados.textContent = state.kpis.total_agotados;
+  el.badgeAlertas.textContent = state.kpis.total_bajos + state.kpis.total_agotados;
+}
+
+document.querySelectorAll('.nav-btn[data-vista]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const v = btn.dataset.vista;
+    if (v === 'logout') {
+      await cerrarSesion();
+      return;
+    }
+    state.vista = v;
+    if (v === 'inicio' || v === 'inventario' || v === 'productos') {
+      state.estadoFiltro = 'todos';
+    }
+    document.querySelectorAll('.nav-btn[data-vista]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    el.sidebar.classList.remove('open');
+
+    const titulos = {
+      inicio: 'Panel Principal · Resumen Ejecutivo',
+      inventario: 'Inventario General y Existencias',
+      productos: 'Catálogo Administrativo de Productos',
+      catalogos: 'Categorías y Materiales Administrables',
+      agotados: 'Productos Agotados (0 unidades)',
+      alertas: 'Alertas de Inventario (Existencias bajas / Agotados)',
+      reportes: 'Reportes e Historial de Movimientos',
+      configuracion: 'Configuración de Reglas de Negocio'
+    };
+    el.pageTitle.textContent = titulos[v] || 'Ámbar Accesorios';
+
+    await cargarInventario();
+    renderVista();
+  });
+});
+
+function renderKpisHtml() {
+  const k = state.kpis;
+  return `
+    <section class="kpi-grid">
+      <div class="kpi-card purple">
+        <div class="kpi-label">Total productos registrados</div>
+        <div class="kpi-val">${k.total_productos}</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Total unidades disponibles</div>
+        <div class="kpi-val">${k.total_unidades}</div>
+      </div>
+      <div class="kpi-card warn">
+        <div class="kpi-label">Existencias bajas</div>
+        <div class="kpi-val">${k.total_bajos}</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Productos agotados</div>
+        <div class="kpi-val">${k.total_agotados}</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Valor total estimado</div>
+        <div class="kpi-val">${fmtCOP(k.valor_total_inventario)}</div>
+      </div>
+    </section>
+  `;
+}
+
+function renderFiltrosHtml(mostrarEstado = true) {
+  const matOpts = state.materiales.map((m) =>
+    `<option value="${m.id}" ${String(state.materialId) === String(m.id) ? 'selected' : ''}>${m.nombre}</option>`
+  ).join('');
+
+  const catOpts = state.categorias.map((c) =>
+    `<option value="${c.id}" ${String(state.categoriaId) === String(c.id) ? 'selected' : ''}>${c.nombre}</option>`
+  ).join('');
+
+  const estadoSelect = mostrarEstado ? `
+    <select id="filtroEstado">
+      <option value="todos" ${state.estadoFiltro === 'todos' ? 'selected' : ''}>Estado: Todos</option>
+      <option value="bajos" ${state.estadoFiltro === 'bajos' ? 'selected' : ''}>Existencias bajas</option>
+      <option value="agotados" ${state.estadoFiltro === 'agotados' ? 'selected' : ''}>Agotados</option>
+      <option value="alertas" ${state.estadoFiltro === 'alertas' ? 'selected' : ''}>Todas las alertas</option>
+    </select>
+  ` : '';
+
+  return `
+    <div class="panel">
+      <div class="filters-bar">
+        <input id="filtroBuscar" type="search" value="${state.q}" placeholder="Buscar por nombre, referencia o SKU..." />
+        <select id="filtroMaterial">
+          <option value="">Material: Todos</option>
+          ${matOpts}
+        </select>
+        <select id="filtroCategoria">
+          <option value="">Categoría: Todas</option>
+          ${catOpts}
+        </select>
+        ${estadoSelect}
+      </div>
+    </div>
+  `;
+}
+
+function bindFiltros() {
+  const b = document.getElementById('filtroBuscar');
+  const m = document.getElementById('filtroMaterial');
+  const c = document.getElementById('filtroCategoria');
+  const e = document.getElementById('filtroEstado');
+
+  if (b) {
+    b.addEventListener('input', async (ev) => {
+      state.q = ev.target.value.trim();
+      await cargarInventario();
+      renderGridProductos();
+    });
+  }
+  if (m) {
+    m.addEventListener('change', async (ev) => {
+      state.materialId = ev.target.value;
+      await cargarInventario();
+      renderGridProductos();
+    });
+  }
+  if (c) {
+    c.addEventListener('change', async (ev) => {
+      state.categoriaId = ev.target.value;
+      await cargarInventario();
+      renderGridProductos();
+    });
+  }
+  if (e) {
+    e.addEventListener('change', async (ev) => {
+      state.estadoFiltro = ev.target.value;
+      await cargarInventario();
+      renderGridProductos();
+    });
+  }
+}
+
+function renderGridProductos() {
+  const cont = document.getElementById('gridProductosSlot');
+  if (!cont) return;
+
+  if (!state.productos.length) {
+    cont.innerHTML = `<div class="panel empty-state">No se encontraron productos con los filtros seleccionados.</div>`;
+    return;
+  }
+
+  cont.innerHTML = `<div class="productos-grid">` + state.productos.map((p) => {
+    const statusClass = p.estado_codigo === 'agotado'
+      ? 'status-agotado'
+      : (p.estado_codigo === 'bajo' ? 'status-bajo' : 'status-disponible');
+
+    const promoBadge = p.promo_activa
+      ? `<span class="discount-pill">-${p.descuento_porcentaje}% OFF</span>`
+      : '';
+
+    const priceHtml = p.promo_activa
+      ? `<span class="price-final">${fmtCOP(p.precio_final)}</span><span class="price-old">${fmtCOP(p.precio_venta)}</span>`
+      : `<span class="price-final">${fmtCOP(p.precio_venta)}</span>`;
+
+    return `
+      <article class="prod-card estado-${p.estado_codigo}">
+        <div>
+          <div class="prod-img-box">
+            <img src="${p.imagen_url}" alt="${p.nombre}" onerror="this.src='assets/img/brand/default-accesorio.svg'" />
+            <span class="status-pill ${statusClass}">${p.estado_etiqueta}</span>
+            ${promoBadge}
+          </div>
+
+          <div class="prod-content">
+            <div>
+              <div class="prod-sku">SKU: ${p.sku} · Ref #${p.id}</div>
+              <h3 class="prod-name">${p.nombre}</h3>
+            </div>
+
+            <div class="tags-row">
+              <span class="tag tag-cat">${p.categoria_nombre}</span>
+              <span class="tag tag-mat">${p.material_nombre}</span>
+            </div>
+
+            <div class="price-row">${priceHtml}</div>
+
+            <div class="stock-meter">
+              <span><strong>Disponibles:</strong> ${p.stock_actual} / ${p.stock_maximo} und.</span>
+              <span><strong>Alerta:</strong> &le; ${p.umbral_alerta}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="prod-actions">
+          <button class="btn-secondary btn-sm" onclick="verDetalleProducto(${p.id})">Detalles</button>
+          <button class="btn-secondary btn-sm" onclick="abrirModalProducto(${p.id})">Editar</button>
+          <button class="btn-primary btn-sm" onclick="abrirModalExistencias(${p.id})">Existencias</button>
+          <button class="btn-secondary btn-sm" onclick="abrirModalPromocion(${p.id})">Promoción</button>
+        </div>
+      </article>
+    `;
+  }).join('') + `</div>`;
+}
+
+function renderVista() {
+  const v = state.vista;
+
+  if (v === 'inicio' || v === 'inventario' || v === 'productos' || v === 'agotados' || v === 'alertas') {
+    const mostrarKpis = v === 'inicio' || v === 'inventario';
+    const mostrarEstado = v !== 'agotados' && v !== 'alertas';
+    el.vistaContainer.innerHTML = `
+      ${mostrarKpis ? renderKpisHtml() : ''}
+      ${renderFiltrosHtml(mostrarEstado)}
+      <div id="gridProductosSlot"></div>
+    `;
+    bindFiltros();
+    renderGridProductos();
+    return;
+  }
+
+  if (v === 'catalogos') {
+    el.vistaContainer.innerHTML = `
+      <div class="two-col">
+        <div class="panel">
+          <h3 style="margin-top:0;color:var(--purple-900);">Categorías de accesorios</h3>
+          <div style="display:flex;gap:8px;">
+            <input id="nuevaCatInput" type="text" placeholder="Nueva categoría (ej. Tobilleras)" />
+            <button class="btn-primary" onclick="agregarCatalogo('add_categoria', 'nuevaCatInput')">Agregar</button>
+          </div>
+          <div class="chip-list">
+            ${state.categorias.map((c) => `
+              <div class="chip-row">
+                <strong>${c.nombre}</strong>
+                <button class="btn-danger btn-sm" onclick="desactivarCatalogo('del_categoria', ${c.id})">Desactivar</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 style="margin-top:0;color:var(--purple-900);">Materiales</h3>
+          <div style="display:flex;gap:8px;">
+            <input id="nuevoMatInput" type="text" placeholder="Nuevo material (ej. Acero quirúrgico)" />
+            <button class="btn-primary" onclick="agregarCatalogo('add_material', 'nuevoMatInput')">Agregar</button>
+          </div>
+          <div class="chip-list">
+            ${state.materiales.map((m) => `
+              <div class="chip-row">
+                <strong>${m.nombre}</strong>
+                <button class="btn-danger btn-sm" onclick="desactivarCatalogo('del_material', ${m.id})">Desactivar</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (v === 'reportes') {
+    const porMat = state.reportes.por_material || [];
+    const movs = state.reportes.movimientos || [];
+    el.vistaContainer.innerHTML = `
+      ${renderKpisHtml()}
+      <div class="panel">
+        <h3 style="margin-top:0;color:var(--purple-900);">Resumen por material</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th>Referencias</th>
+              <th>Unidades en stock</th>
+              <th>Valor estimado</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${porMat.map((r) => `
+              <tr>
+                <td><strong>${r.material}</strong></td>
+                <td>${r.referencias}</td>
+                <td>${r.unidades}</td>
+                <td>${fmtCOP(r.valor_estimado)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0;color:var(--purple-900);">Historial reciente de movimientos</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>SKU</th>
+              <th>Producto</th>
+              <th>Tipo</th>
+              <th>Cant.</th>
+              <th>Stock</th>
+              <th>Motivo</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${movs.map((m) => `
+              <tr>
+                <td>${m.creado_en}</td>
+                <td>${m.sku}</td>
+                <td>${m.producto_nombre}</td>
+                <td><strong>${m.tipo_movimiento}</strong></td>
+                <td>${m.cantidad}</td>
+                <td>${m.stock_anterior} &rarr; ${m.stock_nuevo}</td>
+                <td>${m.motivo || '-'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    return;
+  }
+
+  if (v === 'configuracion') {
+    const maxDef = state.config.stock_maximo_default || '5';
+    const umbDef = state.config.umbral_alerta_default || '2';
+    el.vistaContainer.innerHTML = `
+      <div class="panel" style="max-width:560px;">
+        <h3 style="margin-top:0;color:var(--purple-900);">Reglas de inventario configurables</h3>
+        <p style="color:var(--muted);font-size:0.88rem;">
+          Define el máximo de unidades por referencia y el umbral que activa la alerta de existencias bajas.
+        </p>
+        <div class="modal-grid">
+          <div>
+            <label style="font-size:0.8rem;font-weight:600;">Máximo por referencia (default)</label>
+            <input id="cfgMax" type="number" min="1" value="${maxDef}" />
+          </div>
+          <div>
+            <label style="font-size:0.8rem;font-weight:600;">Umbral de alerta (&le; unidades)</label>
+            <input id="cfgUmbral" type="number" min="0" value="${umbDef}" />
+          </div>
+          <div class="full">
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+              <input id="cfgAplicarTodos" type="checkbox" style="width:auto;" />
+              Aplicar estos valores a todos los productos actuales
+            </label>
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button class="btn-primary" onclick="guardarConfiguracion()">Guardar configuración</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+async function agregarCatalogo(accion, inputId) {
+  const inp = document.getElementById(inputId);
+  const nombre = inp ? inp.value.trim() : '';
+  const data = await apiFetch('api/catalogos.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accion, nombre })
+  });
+  if (!data.ok) {
+    showToast(data.error || 'No se pudo guardar', true);
+    return;
+  }
+  showToast(data.mensaje);
+  await cargarCatalogos();
+  renderVista();
+}
+
+async function desactivarCatalogo(accion, id) {
+  if (!confirm('¿Confirmas desactivar este registro?')) return;
+  const data = await apiFetch('api/catalogos.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accion, id })
+  });
+  if (!data.ok) {
+    showToast(data.error || 'No se pudo desactivar', true);
+    return;
+  }
+  showToast(data.mensaje);
+  await cargarCatalogos();
+  renderVista();
+}
+
+async function guardarConfiguracion() {
+  const stock_maximo_default = parseInt(document.getElementById('cfgMax').value, 10) || 5;
+  const umbral_alerta_default = parseInt(document.getElementById('cfgUmbral').value, 10) || 2;
+  const aplicar_a_todos = document.getElementById('cfgAplicarTodos').checked;
+
+  const data = await apiFetch('api/catalogos.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      accion: 'save_config',
+      stock_maximo_default,
+      umbral_alerta_default,
+      aplicar_a_todos
+    })
+  });
+  if (!data.ok) {
+    showToast(data.error || 'Error al guardar configuración', true);
+    return;
+  }
+  showToast(data.mensaje);
+  await Promise.all([cargarCatalogos(), cargarInventario()]);
+  renderVista();
+}
+
+el.nuevoProductoBtn.addEventListener('click', () => abrirModalProducto(0));
+
+function abrirModalProducto(id = 0) {
+  const p = id > 0 ? state.productos.find((x) => x.id === id) : null;
+  const maxDef = state.config.stock_maximo_default || 5;
+  const umbDef = state.config.umbral_alerta_default || 2;
+
+  const catOpts = state.categorias.map((c) =>
+    `<option value="${c.id}" ${p && p.categoria_id === c.id ? 'selected' : ''}>${c.nombre}</option>`
+  ).join('');
+
+  const matOpts = state.materiales.map((m) =>
+    `<option value="${m.id}" ${p && p.material_id === m.id ? 'selected' : ''}>${m.nombre}</option>`
+  ).join('');
+
+  const provOpts = `<option value="">Sin proveedor asignado</option>` + state.proveedores.map((pr) =>
+    `<option value="${pr.id}" ${p && p.proveedor_id === pr.id ? 'selected' : ''}>${pr.nombre_proveedor}</option>`
+  ).join('');
+
+  const btnFotoDel = p && p.tiene_foto_real
+    ? `<button type="button" class="btn-danger btn-sm" onclick="eliminarFotoProducto(${p.id})">Eliminar foto actual</button>`
+    : '';
+
+  const btnDesactivar = p
+    ? `<button type="button" class="btn-danger btn-sm" onclick="desactivarProducto(${p.id})">Desactivar producto</button>`
+    : '';
+
   openModal(
-    'Registrar nuevo accesorio · Andrea',
+    p ? `Editar producto · ${p.sku}` : 'Nuevo producto · Ámbar Accesorios',
     `
       <div class="modal-grid">
         <div>
-          <label class="field-label">SKU / Código</label>
-          <input id="npSku" type="text" placeholder="Ej. AMB-CAD-008" />
+          <label style="font-size:0.78rem;font-weight:600;">SKU *</label>
+          <input id="fSku" type="text" value="${p ? p.sku : ''}" placeholder="Ej. AMB-CAD-008" />
         </div>
         <div>
-          <label class="field-label">Tipo de accesorio</label>
-          <select id="npTipo">
-            <option value="areticos">Areticos</option>
-            <option value="manillas">Manillas</option>
-            <option value="cadenas">Cadenas</option>
-            <option value="escapulario">Escapulario</option>
-            <option value="bolsos">Bolsos</option>
-            <option value="gafas">Gafas</option>
-            <option value="relojes">Relojes</option>
-            <option value="otro">Otro</option>
-          </select>
+          <label style="font-size:0.78rem;font-weight:600;">Categoría *</label>
+          <select id="fCat">${catOpts}</select>
         </div>
         <div class="full">
-          <label class="field-label">Nombre del accesorio</label>
-          <input id="npNombre" type="text" placeholder="Ej. Cadena tejido italiano 60cm" />
+          <label style="font-size:0.78rem;font-weight:600;">Nombre del producto *</label>
+          <input id="fNombre" type="text" value="${p ? p.nombre : ''}" placeholder="Ej. Cadena eslabón tejido cubano" />
         </div>
         <div>
-          <label class="field-label">Material</label>
-          <select id="npMaterial">
-            <option value="oro laminado">Oro laminado</option>
-            <option value="rodio">Rodio</option>
-            <option value="plata">Plata</option>
-            <option value="complementos/otros">Complementos / otros</option>
-          </select>
+          <label style="font-size:0.78rem;font-weight:600;">Material *</label>
+          <select id="fMat">${matOpts}</select>
         </div>
         <div>
-          <label class="field-label">Proveedor</label>
-          <select id="npProveedor">
-            <option value="1">Oro Laminado del Caribe</option>
-            <option value="2">Platería & Rodio Premium</option>
-            <option value="3">Distribuidora Rodio Fino</option>
-            <option value="4">Complementos & Moda Mayorista</option>
-          </select>
+          <label style="font-size:0.78rem;font-weight:600;">Proveedor</label>
+          <select id="fProv">${provOpts}</select>
         </div>
         <div>
-          <label class="field-label">Stock inicial (alerta roja &lt; 5)</label>
-          <input id="npStock" type="number" min="0" value="5" />
+          <label style="font-size:0.78rem;font-weight:600;">${p ? 'Existencias actuales (solo lectura)' : 'Existencias iniciales'}</label>
+          <input id="fStock" type="number" min="0" value="${p ? p.stock_actual : maxDef}" ${p ? 'disabled' : ''} />
         </div>
         <div>
-          <label class="field-label">Stock objetivo</label>
-          <input id="npObjetivo" type="number" min="1" value="12" />
+          <label style="font-size:0.78rem;font-weight:600;">Máximo permitido</label>
+          <input id="fMax" type="number" min="1" value="${p ? p.stock_maximo : maxDef}" />
         </div>
         <div>
-          <label class="field-label">Precio costo (COP)</label>
-          <input id="npCosto" type="number" min="0" step="100" value="25000" />
+          <label style="font-size:0.78rem;font-weight:600;">Umbral alerta (&le; und.)</label>
+          <input id="fUmbral" type="number" min="0" value="${p ? p.umbral_alerta : umbDef}" />
         </div>
         <div>
-          <label class="field-label">Precio venta (COP)</label>
-          <input id="npVenta" type="number" min="0" step="100" value="55000" />
+          <label style="font-size:0.78rem;font-weight:600;">Precio costo (COP)</label>
+          <input id="fCosto" type="number" min="0" step="100" value="${p ? p.precio_costo : 0}" />
         </div>
         <div>
-          <label class="field-label">Rebaja directa (%)</label>
-          <input id="npDescuento" type="number" min="0" max="100" step="0.5" value="0" />
+          <label style="font-size:0.78rem;font-weight:600;">Precio venta (COP) *</label>
+          <input id="fVenta" type="number" min="0" step="100" value="${p ? p.precio_venta : 0}" />
         </div>
         <div>
-          <label class="field-label">Foto del accesorio</label>
-          <input id="npFoto" type="file" accept="image/*" />
+          <label style="font-size:0.78rem;font-weight:600;">Descuento (%)</label>
+          <input id="fDesc" type="number" min="0" max="95" step="0.5" value="${p ? p.descuento_porcentaje : 0}" />
+        </div>
+        <div class="full">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;">
+            <input id="fPromoActiva" type="checkbox" style="width:auto;" ${p && p.promo_activa ? 'checked' : ''} />
+            Promoción activa
+          </label>
+        </div>
+        <div class="full">
+          <label style="font-size:0.78rem;font-weight:600;">Fotografía real del accesorio (JPG, PNG, WEBP)</label>
+          <input id="fFoto" type="file" accept="image/jpeg,image/png,image/webp" />
+        </div>
+        <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${btnFotoDel}
+          ${btnDesactivar}
         </div>
       </div>
     `,
     async () => {
-      const formData = new FormData();
-      formData.append('sku', document.getElementById('npSku').value.trim());
-      formData.append('tipo_producto', document.getElementById('npTipo').value);
-      formData.append('nombre', document.getElementById('npNombre').value.trim());
-      formData.append('material', document.getElementById('npMaterial').value);
-      formData.append('proveedor_id', document.getElementById('npProveedor').value);
-      formData.append('stock_actual', String(parseInt(document.getElementById('npStock').value, 10) || 0));
-      formData.append('stock_minimo', '5');
-      formData.append('stock_objetivo', String(parseInt(document.getElementById('npObjetivo').value, 10) || 12));
-      formData.append('precio_costo', String(parseFloat(document.getElementById('npCosto').value) || 0));
-      formData.append('precio_venta', String(parseFloat(document.getElementById('npVenta').value) || 0));
-      formData.append('descuento_porcentaje', String(parseFloat(document.getElementById('npDescuento').value) || 0));
+      const fd = new FormData();
+      fd.append('accion', 'save');
+      if (p) fd.append('id', String(p.id));
+      fd.append('sku', document.getElementById('fSku').value.trim());
+      fd.append('categoria_id', document.getElementById('fCat').value);
+      fd.append('nombre', document.getElementById('fNombre').value.trim());
+      fd.append('material_id', document.getElementById('fMat').value);
+      fd.append('proveedor_id', document.getElementById('fProv').value);
+      fd.append('stock_actual', document.getElementById('fStock').value);
+      fd.append('stock_maximo', document.getElementById('fMax').value);
+      fd.append('umbral_alerta', document.getElementById('fUmbral').value);
+      fd.append('precio_costo', document.getElementById('fCosto').value);
+      fd.append('precio_venta', document.getElementById('fVenta').value);
+      fd.append('descuento_porcentaje', document.getElementById('fDesc').value);
+      fd.append('promo_activa', document.getElementById('fPromoActiva').checked ? '1' : '0');
 
-      const fotoInput = document.getElementById('npFoto');
-      if (fotoInput.files && fotoInput.files[0]) {
-        formData.append('imagen_archivo', fotoInput.files[0]);
+      const fotoEl = document.getElementById('fFoto');
+      if (fotoEl.files && fotoEl.files[0]) {
+        fd.append('imagen_archivo', fotoEl.files[0]);
       }
 
-      const res = await fetch('api/guardar_producto.php', {
+      const data = await apiFetch('api/guardar_producto.php', {
         method: 'POST',
-        body: formData
+        body: fd
       });
-      const data = await res.json();
       if (!data.ok) {
         showToast(data.error || 'No se pudo guardar el producto', true);
         return;
       }
-
       closeModal();
       showToast(data.mensaje);
       await cargarInventario();
+      renderVista();
     }
   );
-});
-
-async function cargarInventario() {
-  const params = new URLSearchParams({
-    q: state.q,
-    material: state.material,
-    tipo: state.tipo,
-    solo_rojo: state.soloRojo ? '1' : '0'
-  });
-
-  const res = await fetch(`api/productos.php?${params.toString()}`);
-  const data = await res.json();
-  if (!data.ok) {
-    showToast(data.error || 'Error al cargar inventario', true);
-    return;
-  }
-
-  state.productos = data.data || [];
-  el.kpiTotal.textContent = data.resumen.total_referencias;
-  el.kpiUnidades.textContent = data.resumen.total_unidades_fisicas;
-  el.kpiRojo.textContent = data.resumen.en_alerta_roja_menor_5;
-  el.kpiAgotados.textContent = data.resumen.agotados;
-  el.kpiFaltantes.textContent = data.resumen.unidades_faltantes_objetivo;
-
-  renderProductos();
 }
 
-function renderProductos() {
-  if (!state.productos.length) {
-    el.productosGrid.innerHTML = '<p style="color:var(--muted);">No hay accesorios que coincidan con el filtro.</p>';
-    return;
-  }
-
-  el.productosGrid.innerHTML = state.productos.map((p) => {
-    const rojoClass = p.alerta_roja ? 'alerta-roja' : '';
-    const tagTexto = p.alerta_roja ? p.estado_texto : 'Disponible';
-    const fallbackImg = 'assets/img/productos/cadenas.svg';
-
-    const rebajaHtml = p.descuento_porcentaje > 0
-      ? `
-        <div>
-          <span class="precio-final">${fmtMoney(p.precio_final)}</span>
-          <span class="precio-tachado">${fmtMoney(p.precio_venta)}</span>
-        </div>
-        <span class="badge-rebaja">-${p.descuento_porcentaje}%</span>
-      `
-      : `
-        <div>
-          <span class="precio-final">${fmtMoney(p.precio_venta)}</span>
-        </div>
-      `;
-
-    const disminucionHtml = p.ultima_disminucion
-      ? '<div style="color:#991b1b;font-weight:700;font-size:0.78rem;">Alarma: última operación disminuyó el stock</div>'
-      : '';
-
-    const adminButtonsHtml = state.autenticado
-      ? `
-        <button class="btn-secondary btn-sm" onclick="abrirModalMovimiento(${p.id})">Stock</button>
-        <button class="btn-secondary btn-sm" onclick="abrirModalPrecio(${p.id})">Precio</button>
-      `
-      : '';
-
-    return `
-      <article class="prod-card ${rojoClass}">
-        <div>
-          <div class="prod-foto-wrap">
-            <img src="${p.imagen_url}" alt="${p.nombre}" onerror="this.src='${fallbackImg}'" />
-            <span class="prod-estado-tag">${tagTexto}</span>
-          </div>
-
-          <div class="prod-body">
-            <div>
-              <div class="sku">${p.sku}</div>
-              <h3 class="prod-title">${p.nombre}</h3>
-              <div class="chips-row" style="margin-top:6px;">
-                <span class="chip-accesorio">${p.tipo_producto}</span>
-                <span class="chip-material">${p.material}</span>
-              </div>
-            </div>
-
-            <div class="precio-box">
-              <div>
-                <span class="kpi-label">Precio</span>
-                ${rebajaHtml}
-              </div>
-            </div>
-
-            <div class="stock-box">
-              <div><strong>Hay:</strong> ${p.stock_actual} und.</div>
-              <div><strong>Faltan:</strong> ${p.faltante_objetivo} und.</div>
-              <div><strong>Alerta:</strong> &lt; ${p.stock_minimo}</div>
-              <div><strong>Objetivo:</strong> ${p.stock_objetivo} und.</div>
-            </div>
-
-            ${disminucionHtml}
-
-            <div class="proveedor-info">
-              <strong>Proveedor:</strong> ${p.proveedor.nombre}
-              ${p.proveedor.telefono ? ` · ${p.proveedor.telefono}` : ''}
-            </div>
-          </div>
-        </div>
-
-        <div class="card-actions" style="${state.autenticado ? '' : 'grid-template-columns:1fr;'}">
-          <button class="btn-morado btn-sm" onclick="accionCarrito('add', ${p.id})" ${p.stock_actual <= 0 ? 'disabled' : ''}>
-            + Carrito
-          </button>
-          ${adminButtonsHtml}
-        </div>
-      </article>
-    `;
-  }).join('');
-}
-
-async function cargarCarrito() {
-  const params = new URLSearchParams();
-  if (state.codigoPromo) params.set('codigo_promo', state.codigoPromo);
-
-  const res = await fetch(`api/carrito.php?${params.toString()}`);
-  const data = await res.json();
-  if (!data.ok) {
-    showToast(data.error || 'Error al cargar carrito', true);
-    return;
-  }
-  renderCarrito(data.carrito);
-}
-
-function renderCarrito(cart) {
-  state.carrito = cart;
-  const items = cart.items || [];
-
-  if (!items.length) {
-    el.cartItems.innerHTML = '<p style="color:var(--muted);font-size:0.88rem;">El carrito está vacío. Agrega accesorios desde el catálogo.</p>';
-  } else {
-    el.cartItems.innerHTML = items.map((it) => `
-      <div class="cart-item">
-        <div class="cart-item-top">
-          <span>${it.nombre}</span>
-          <span>${fmtMoney(it.subtotal_final)}</span>
-        </div>
-        <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">
-          ${fmtMoney(it.precio_unitario)} c/u
-          ${it.descuento_porcentaje > 0 ? ` · Rebaja ${it.descuento_porcentaje}%` : ''}
-          ${it.descuento_promo > 0 ? ` · Promo -${fmtMoney(it.descuento_promo)}` : ''}
-        </div>
-        <div class="qty-controls">
-          <button class="btn-secondary btn-sm" onclick="accionCarrito('decrement', ${it.producto_id})">-</button>
-          <span class="qty-num">${it.cantidad}</span>
-          <button class="btn-secondary btn-sm" onclick="accionCarrito('increment', ${it.producto_id})">+</button>
-          <button class="btn-danger btn-sm" style="margin-left:auto;" onclick="accionCarrito('remove', ${it.producto_id})">Quitar</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  el.cartSubtotal.textContent = fmtMoney(cart.subtotal);
-  el.cartRebajas.textContent = `-${fmtMoney(cart.descuento_rebajas)}`;
-  el.cartPromoDesc.textContent = `-${fmtMoney(cart.descuento_promocion)}`;
-  el.cartTotal.textContent = fmtMoney(cart.total);
-
-  if (cart.promocion && cart.promocion.codigo_ingresado) {
-    if (cart.promocion.aplicada) {
-      el.promoEstado.style.color = '#166534';
-      el.promoEstado.textContent = `Promoción activa: ${cart.promocion.nombre}`;
-    } else if (cart.promocion.valida) {
-      el.promoEstado.style.color = '#3b1d5e';
-      el.promoEstado.textContent = `Código válido (${cart.promocion.nombre}), sin descuento en estas cantidades.`;
-    } else {
-      el.promoEstado.style.color = '#991b1b';
-      el.promoEstado.textContent = 'Código promocional no válido o vencido.';
-    }
-  } else {
-    el.promoEstado.style.color = '#686270';
-    el.promoEstado.textContent = 'Código de prueba: AMBAR10 (10% extra).';
-  }
-}
-
-async function accionCarrito(accion, productoId = null) {
-  const payload = { accion };
-  if (productoId) payload.producto_id = productoId;
-  if (state.codigoPromo) payload.codigo_promo = state.codigoPromo;
-
-  const res = await fetch('api/carrito.php', {
+async function eliminarFotoProducto(id) {
+  if (!confirm('¿Eliminar la fotografía actual y volver a la imagen predeterminada?')) return;
+  const data = await apiFetch('api/guardar_producto.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ accion: 'delete_photo', id })
   });
-  const data = await res.json();
   if (!data.ok) {
-    showToast(data.error || 'No se pudo actualizar el carrito', true);
+    showToast(data.error || 'Error al eliminar foto', true);
     return;
   }
-  renderCarrito(data.carrito);
+  closeModal();
+  showToast(data.mensaje);
+  await cargarInventario();
+  renderVista();
 }
 
-function abrirModalMovimiento(productoId) {
-  if (!state.autenticado) {
-    abrirModalLogin();
+async function desactivarProducto(id) {
+  if (!confirm('¿Desactivar este producto del catálogo activo? Se conservará su historial.')) return;
+  const data = await apiFetch('api/guardar_producto.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accion: 'deactivate', id })
+  });
+  if (!data.ok) {
+    showToast(data.error || 'Error al desactivar', true);
     return;
   }
-  const p = state.productos.find((x) => x.id === productoId);
+  closeModal();
+  showToast(data.mensaje);
+  await cargarInventario();
+  renderVista();
+}
+
+function abrirModalExistencias(id) {
+  const p = state.productos.find((x) => x.id === id);
   if (!p) return;
 
   openModal(
-    `Movimiento de stock · ${p.nombre}`,
+    `Existencias · ${p.nombre}`,
     `
       <div class="modal-grid">
-        <div class="full" style="font-size:0.85rem;color:var(--muted);">
-          Accesorio: <strong style="color:var(--texto);">${p.tipo_producto}</strong> · Stock actual: <strong style="color:var(--morado-oscuro);">${p.stock_actual}</strong> (Alerta roja &lt; 5)
+        <div class="full" style="background:var(--purple-50);padding:10px;border-radius:10px;font-size:0.86rem;">
+          Disponibles: <strong>${p.stock_actual}</strong> / ${p.stock_maximo} und. · Umbral alerta: &le; ${p.umbral_alerta}
         </div>
-        <div class="full">
-          <label class="field-label">Tipo de movimiento</label>
-          <select id="movTipo">
-            <option value="ENTRADA">ENTRADA (Llegada de pedido / compra)</option>
-            <option value="SALIDA">SALIDA (Disminución / despacho)</option>
-            <option value="AJUSTE">AJUSTE (Establecer stock exacto)</option>
+        <div>
+          <label style="font-size:0.78rem;font-weight:600;">Movimiento</label>
+          <select id="mTipo">
+            <option value="ENTRADA">ENTRADA (+)</option>
+            <option value="SALIDA">SALIDA (-)</option>
           </select>
         </div>
         <div>
-          <label class="field-label">Cantidad</label>
-          <input id="movCantidad" type="number" min="0" value="1" />
+          <label style="font-size:0.78rem;font-weight:600;">Cantidad</label>
+          <input id="mCant" type="number" min="1" max="${p.stock_maximo}" value="1" />
         </div>
-        <div>
-          <label class="field-label">Motivo</label>
-          <input id="movMotivo" type="text" placeholder="Ej. Pedido proveedor, venta" />
+        <div class="full">
+          <label style="font-size:0.78rem;font-weight:600;">Motivo / Observación</label>
+          <input id="mMotivo" type="text" placeholder="Ej. Reposición proveedor / Despacho" />
         </div>
       </div>
     `,
     async () => {
-      const tipo = document.getElementById('movTipo').value;
-      const cantidad = parseInt(document.getElementById('movCantidad').value, 10);
-      const motivo = document.getElementById('movMotivo').value.trim();
+      const tipo_movimiento = document.getElementById('mTipo').value;
+      const cantidad = parseInt(document.getElementById('mCant').value, 10) || 0;
+      const motivo = document.getElementById('mMotivo').value.trim();
 
-      const res = await fetch('api/movimiento.php', {
+      const data = await apiFetch('api/movimiento.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ producto_id: p.id, tipo_movimiento: tipo, cantidad, motivo })
+        body: JSON.stringify({ producto_id: p.id, tipo_movimiento, cantidad, motivo })
       });
-      const data = await res.json();
       if (!data.ok) {
         showToast(data.error || 'Error al registrar movimiento', true);
         return;
       }
       closeModal();
       showToast(data.mensaje);
-      await cargarInventario();
-      await cargarCarrito();
-    }
+      await Promise.all([cargarInventario(), cargarCatalogos()]);
+      renderVista();
+    },
+    'Aplicar movimiento'
   );
 }
 
-function abrirModalPrecio(productoId) {
-  if (!state.autenticado) {
-    abrirModalLogin();
-    return;
-  }
-  const p = state.productos.find((x) => x.id === productoId);
+function abrirModalPromocion(id) {
+  const p = state.productos.find((x) => x.id === id);
   if (!p) return;
 
   openModal(
-    `Actualizar precio · ${p.nombre}`,
+    `Precio y promoción · ${p.nombre}`,
     `
       <div class="modal-grid">
         <div>
-          <label class="field-label">Precio costo (actual: ${fmtMoney(p.precio_costo)})</label>
-          <input id="precioCostoInput" type="number" step="100" value="${p.precio_costo}" />
+          <label style="font-size:0.78rem;font-weight:600;">Precio de venta (COP)</label>
+          <input id="pVenta" type="number" min="0" step="100" value="${p.precio_venta}" />
         </div>
         <div>
-          <label class="field-label">Precio venta (actual: ${fmtMoney(p.precio_venta)})</label>
-          <input id="precioVentaInput" type="number" step="100" value="${p.precio_venta}" />
+          <label style="font-size:0.78rem;font-weight:600;">Descuento (%)</label>
+          <input id="pDesc" type="number" min="0" max="95" step="0.5" value="${p.descuento_porcentaje}" />
         </div>
-        <div>
-          <label class="field-label">Rebaja directa (%)</label>
-          <input id="descuentoInput" type="number" step="0.5" min="0" max="100" value="${p.descuento_porcentaje}" />
-        </div>
-        <div>
-          <label class="field-label">Motivo del cambio</label>
-          <input id="motivoPrecioInput" type="text" placeholder="Ej. Ajuste proveedor" />
+        <div class="full">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+            <input id="pActiva" type="checkbox" style="width:auto;" ${p.promo_activa ? 'checked' : ''} />
+            Activar promoción en este producto
+          </label>
         </div>
       </div>
     `,
     async () => {
-      const precio_costo = parseFloat(document.getElementById('precioCostoInput').value);
-      const precio_venta = parseFloat(document.getElementById('precioVentaInput').value);
-      const descuento_porcentaje = parseFloat(document.getElementById('descuentoInput').value);
-      const motivo_precio = document.getElementById('motivoPrecioInput').value.trim();
+      const precio_venta = parseFloat(document.getElementById('pVenta').value);
+      const descuento_porcentaje = parseFloat(document.getElementById('pDesc').value) || 0;
+      const promo_activa = document.getElementById('pActiva').checked ? 1 : 0;
 
-      const res = await fetch('api/movimiento.php', {
+      const data = await apiFetch('api/guardar_producto.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          producto_id: p.id,
-          precio_costo,
+          accion: 'promo',
+          id: p.id,
           precio_venta,
           descuento_porcentaje,
-          motivo_precio
+          promo_activa
         })
       });
-      const data = await res.json();
       if (!data.ok) {
-        showToast(data.error || 'Error al actualizar precio', true);
+        showToast(data.error || 'Error al actualizar promoción', true);
         return;
       }
       closeModal();
-      showToast('Precio actualizado e historial guardado.');
+      showToast(data.mensaje);
       await cargarInventario();
-      await cargarCarrito();
+      renderVista();
     }
   );
 }
 
-el.buscarInput.addEventListener('input', (e) => {
-  state.q = e.target.value.trim();
-  cargarInventario();
-});
-el.materialSelect.addEventListener('change', (e) => {
-  state.material = e.target.value;
-  cargarInventario();
-});
-el.tipoSelect.addEventListener('change', (e) => {
-  state.tipo = e.target.value;
-  cargarInventario();
-});
-el.soloRojoCheck.addEventListener('change', (e) => {
-  state.soloRojo = e.target.checked;
-  cargarInventario();
-});
-
-el.aplicarPromoBtn.addEventListener('click', () => {
-  state.codigoPromo = el.promoInput.value.trim();
-  cargarCarrito();
-});
-
-el.clearCartBtn.addEventListener('click', () => accionCarrito('clear'));
-
-el.checkoutBtn.addEventListener('click', async () => {
-  const cliente_nombre = el.clienteNombre.value.trim() || 'Cliente Mostrador';
-  const cliente_telefono = el.clienteTelefono.value.trim();
-
-  const res = await fetch('api/carrito.php', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      accion: 'checkout',
-      cliente_nombre,
-      cliente_telefono,
-      codigo_promo: state.codigoPromo
-    })
-  });
-  const data = await res.json();
+async function verDetalleProducto(id) {
+  const data = await apiFetch(`api/productos.php?detalle_id=${id}`);
   if (!data.ok) {
-    showToast(data.error || 'No se pudo confirmar el pedido', true);
+    showToast(data.error || 'No se pudo cargar el detalle', true);
     return;
   }
+  const p = data.producto;
+  const movs = data.movimientos || [];
+  const img = p.imagen_url || 'assets/img/brand/default-accesorio.svg';
 
-  el.clienteNombre.value = '';
-  el.clienteTelefono.value = '';
-  showToast(data.mensaje);
-  await cargarInventario();
-  renderCarrito(data.carrito);
-});
+  openModal(
+    `Ficha de producto · ${p.sku}`,
+    `
+      <div style="display:grid;gap:12px;">
+        <img src="${img}" alt="${p.nombre}" style="width:100%;height:190px;object-fit:cover;border-radius:12px;border:1px solid var(--border);" onerror="this.src='assets/img/brand/default-accesorio.svg'" />
+        <div>
+          <strong style="font-size:1.08rem;">${p.nombre}</strong>
+          <div style="color:var(--muted);font-size:0.85rem;">${p.categoria_nombre || ''} · ${p.material_nombre || ''}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:var(--purple-50);padding:10px;border-radius:10px;font-size:0.85rem;">
+          <div><strong>Stock actual:</strong> ${p.stock_actual} / ${p.stock_maximo}</div>
+          <div><strong>Umbral alerta:</strong> &le; ${p.umbral_alerta}</div>
+          <div><strong>Precio costo:</strong> ${fmtCOP(p.precio_costo)}</div>
+          <div><strong>Precio venta:</strong> ${fmtCOP(p.precio_venta)}</div>
+          <div><strong>Descuento:</strong> ${p.descuento_porcentaje}% (${Number(p.promo_activa) === 1 ? 'Activa' : 'Inactiva'})</div>
+          <div><strong>Proveedor:</strong> ${p.nombre_proveedor || 'Sin asignar'}</div>
+        </div>
+        <div>
+          <strong style="font-size:0.86rem;color:var(--purple-900);">Últimos movimientos</strong>
+          ${movs.length ? `
+            <ul style="margin:6px 0 0;padding-left:18px;font-size:0.82rem;color:var(--muted);">
+              ${movs.map((m) => `<li><strong>${m.tipo_movimiento}</strong> (${m.cantidad}) · ${m.stock_anterior} &rarr; ${m.stock_nuevo} (${m.creado_en})</li>`).join('')}
+            </ul>
+          ` : '<p style="font-size:0.82rem;color:var(--muted);">Sin movimientos registrados.</p>'}
+        </div>
+      </div>
+    `,
+    null,
+    'Cerrar',
+    false
+  );
+}
 
-(async function init() {
-  await Promise.all([verificarSesion(), cargarInventario(), cargarCarrito()]);
+(async function bootstrap() {
+  try {
+    const res = await fetch('api/auth.php');
+    const data = await res.json();
+    if (data.ok && data.autenticado && data.admin) {
+      await iniciarApp(data.admin);
+    } else {
+      mostrarLogin();
+    }
+  } catch (e) {
+    mostrarLogin();
+  }
 })();
